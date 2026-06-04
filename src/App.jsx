@@ -39,7 +39,7 @@ export default function App() {
       }));
 
       const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=AIzaSyBtX0-jC9h9SZEMRU9XeBYatro_52_miMQ`,
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${import.meta.env.VITE_GEMINI_KEY}`,
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
