@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from "react";
+import emailjs from '@emailjs/browser';
 
 const SYSTEM_CONTEXT = `You are a professional AI legal assistant 
 for Pardalis & Nohavicka Attorneys, a top New York law firm.
@@ -10,20 +11,22 @@ Always recommend free consultation for specific legal advice.
 Be professional, warm and concise.`;
 
 export default function App() {
-  const [messages, setMessages] = useState([
-    {
-      role: "assistant",
-      content: "👋 Welcome to Pardalis & Nohavicka Attorneys!\n\nI'm your AI legal assistant, available 24/7. Ask me about our practice areas, office locations, or schedule a free consultation.",
-    },
-  ]);
+  const [messages, setMessages] = useState([{
+    role: "assistant",
+    content: "👋 Welcome to Pardalis & Nohavicka Attorneys!\n\nI'm your AI legal assistant, available 24/7. Ask me about our practice areas, office locations, or schedule a free consultation.",
+  }]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [open, setOpen] = useState(false);
+  const [leadCaptured, setLeadCaptured] = useState(false);
+  const [showLeadForm, setShowLeadForm] = useState(false);
+  const [leadData, setLeadData] = useState({ name: "", email: "", phone: "" });
+  const [messageCount, setMessageCount] = useState(0);
   const bottomRef = useRef(null);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages]);
+  }, [messages, showLeadForm]);
 
   const sendMessage = async () => {
     if (!input.trim() || loading) return;
@@ -52,16 +55,51 @@ export default function App() {
       const data = await res.json();
       const reply = data.candidates?.[0]?.content?.parts?.[0]?.text || "Sorry, please try again.";
       setMessages((prev) => [...prev, { role: "assistant", content: reply }]);
+
+      setMessageCount(prev => {
+        const newCount = prev + 1;
+        if (newCount === 2 && !leadCaptured) {
+          setShowLeadForm(true);
+        }
+        return newCount;
+      });
+
     } catch {
       setMessages((prev) => [...prev, { role: "assistant", content: "Error. Please try again." }]);
     }
     setLoading(false);
   };
 
+  const sendLead = async () => {
+    if (!leadData.name || !leadData.email) return;
+    try {
+      await emailjs.send(
+        import.meta.env.VITE_EMAILJS_SERVICE,
+        import.meta.env.VITE_EMAILJS_TEMPLATE,
+        {
+          name: leadData.name,
+          email: leadData.email,
+          phone: leadData.phone || "Not provided",
+          query: messages[messages.length - 1]?.content || "General inquiry",
+          time: new Date().toLocaleString()
+        },
+        import.meta.env.VITE_EMAILJS_KEY
+      );
+      setLeadCaptured(true);
+      setShowLeadForm(false);
+      setMessages(prev => [...prev, {
+        role: "assistant",
+        content: `Thank you ${leadData.name}! ✅\n\nAn attorney will contact you at ${leadData.email} within 24 hours.\n\nIs there anything else I can help you with?`
+      }]);
+    } catch (error) {
+      console.error("Email error:", error);
+    }
+  };
+
   return (
     <div style={{ fontFamily: "Inter, sans-serif" }}>
 
-      {/* Full Page Hero */}
+      {/* Hero */}
       <div style={{
         minHeight: "100vh",
         background: "linear-gradient(135deg, #0f0c29, #302b63, #24243e)",
@@ -86,7 +124,6 @@ export default function App() {
           Get instant legal answers 24/7 — Manhattan · Queens · Long Island · New Jersey
         </p>
 
-        {/* Stats */}
         <div style={{ display: "flex", gap: "50px", marginBottom: "40px" }}>
           {[["50", "States"], ["30+", "Countries"], ["4", "Offices"], ["24/7", "Support"]].map(([num, label]) => (
             <div key={label}>
@@ -96,7 +133,6 @@ export default function App() {
           ))}
         </div>
 
-        {/* Pills */}
         <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "center", marginBottom: "40px", maxWidth: "600px" }}>
           {["Intellectual Property", "Criminal Law", "Real Estate", "Immigration", "Business Law", "Personal Injury", "Entertainment Law", "Bankruptcy"].map((area) => (
             <span key={area} style={{
@@ -120,7 +156,7 @@ export default function App() {
         </p>
       </div>
 
-      {/* Floating Chat Bubble */}
+      {/* Floating Bubble */}
       <div onClick={() => setOpen(!open)} style={{
         position: "fixed", bottom: "24px", right: "24px",
         width: "60px", height: "60px", borderRadius: "50%",
@@ -137,8 +173,7 @@ export default function App() {
       {open && (
         <div style={{
           position: "fixed", bottom: "100px", right: "24px",
-          width: "380px", height: "520px",
-		  maxHeight: "calc(100vh - 120px)",
+          width: "380px", maxHeight: "calc(100vh - 120px)",
           background: "#1a1a2e", borderRadius: "20px",
           border: "1px solid rgba(212,175,55,0.3)",
           display: "flex", flexDirection: "column",
@@ -146,10 +181,10 @@ export default function App() {
           zIndex: 999, overflow: "hidden"
         }}>
 
-          {/* Chat Header */}
+          {/* Header */}
           <div style={{
             background: "linear-gradient(135deg, #d4af37, #f0d060)",
-            padding: "16px 20px",
+            padding: "16px 20px", flexShrink: 0,
             display: "flex", alignItems: "center", gap: "12px"
           }}>
             <div style={{
@@ -187,17 +222,92 @@ export default function App() {
                 </div>
               </div>
             ))}
+
             {loading && (
-              <div style={{ color: "rgba(255,255,255,0.4)", fontSize: "13px" }}>
-                Typing...
+              <div style={{ color: "rgba(255,255,255,0.4)", fontSize: "13px" }}>Typing...</div>
+            )}
+
+            {/* Lead Capture Form */}
+            {showLeadForm && !leadCaptured && (
+              <div style={{
+                background: "rgba(212,175,55,0.1)",
+                border: "1px solid rgba(212,175,55,0.3)",
+                borderRadius: "14px", padding: "16px",
+              }}>
+                <div style={{ color: "#d4af37", fontWeight: 600, fontSize: "13px", marginBottom: "12px" }}>
+                  📋 Get a Free Consultation — Let us follow up with you!
+                </div>
+
+                <input
+                  placeholder="Your Name *"
+                  value={leadData.name}
+                  onChange={e => setLeadData(prev => ({ ...prev, name: e.target.value }))}
+                  style={{
+                    width: "100%", background: "rgba(255,255,255,0.08)",
+                    border: "1px solid rgba(255,255,255,0.15)",
+                    borderRadius: "8px", padding: "8px 12px",
+                    color: "white", fontSize: "12px",
+                    marginBottom: "8px", outline: "none",
+                    boxSizing: "border-box"
+                  }}
+                />
+
+                <input
+                  placeholder="Your Email *"
+                  value={leadData.email}
+                  onChange={e => setLeadData(prev => ({ ...prev, email: e.target.value }))}
+                  style={{
+                    width: "100%", background: "rgba(255,255,255,0.08)",
+                    border: "1px solid rgba(255,255,255,0.15)",
+                    borderRadius: "8px", padding: "8px 12px",
+                    color: "white", fontSize: "12px",
+                    marginBottom: "8px", outline: "none",
+                    boxSizing: "border-box"
+                  }}
+                />
+
+                <input
+                  placeholder="Phone (optional)"
+                  value={leadData.phone}
+                  onChange={e => setLeadData(prev => ({ ...prev, phone: e.target.value }))}
+                  style={{
+                    width: "100%", background: "rgba(255,255,255,0.08)",
+                    border: "1px solid rgba(255,255,255,0.15)",
+                    borderRadius: "8px", padding: "8px 12px",
+                    color: "white", fontSize: "12px",
+                    marginBottom: "10px", outline: "none",
+                    boxSizing: "border-box"
+                  }}
+                />
+
+                <div style={{ display: "flex", gap: "8px" }}>
+                  <button onClick={sendLead} style={{
+                    flex: 1, background: "#d4af37",
+                    border: "none", borderRadius: "8px",
+                    padding: "8px", color: "#0f0c29",
+                    fontWeight: 700, cursor: "pointer", fontSize: "12px"
+                  }}>
+                    Get Free Consultation →
+                  </button>
+                  <button onClick={() => setShowLeadForm(false)} style={{
+                    background: "transparent",
+                    border: "1px solid rgba(255,255,255,0.15)",
+                    borderRadius: "8px", padding: "8px 12px",
+                    color: "rgba(255,255,255,0.5)",
+                    cursor: "pointer", fontSize: "12px"
+                  }}>
+                    Skip
+                  </button>
+                </div>
               </div>
             )}
+
             <div ref={bottomRef} />
           </div>
 
           {/* Input */}
           <div style={{
-            padding: "12px 16px",
+            padding: "12px 16px", flexShrink: 0,
             borderTop: "1px solid rgba(255,255,255,0.1)",
             display: "flex", gap: "8px"
           }}>
