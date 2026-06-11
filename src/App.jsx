@@ -10,6 +10,13 @@ Phone: 212-213-8511. Locations: Manhattan, Queens, Long Island, New Jersey.
 Always recommend free consultation for specific legal advice.
 Be professional, warm and concise.`;
 
+const SUGGESTED_QUESTIONS = [
+  "What are your practice areas?",
+  "Book a free consultation",
+  "What are your office locations?",
+  "How can you help me?",
+];
+
 export default function App() {
   const [messages, setMessages] = useState([{
     role: "assistant",
@@ -28,10 +35,26 @@ export default function App() {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, showLeadForm]);
 
-  const sendMessage = async () => {
-    if (!input.trim() || loading) return;
-    const userMsg = { role: "user", content: input };
-    setMessages((prev) => [...prev, userMsg]);
+  const callGemini = async (history, question) => {
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${import.meta.env.VITE_GEMINI_KEY}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          system_instruction: { parts: [{ text: SYSTEM_CONTEXT }] },
+          contents: [...history, { role: "user", parts: [{ text: question }] }],
+        }),
+      }
+    );
+    const data = await res.json();
+    return data.candidates?.[0]?.content?.parts?.[0]?.text || "Sorry, please try again.";
+  };
+
+  const handleSend = async (question) => {
+    if (loading) return;
+    const userMsg = { role: "user", content: question };
+    setMessages(prev => [...prev, userMsg]);
     setInput("");
     setLoading(true);
 
@@ -40,34 +63,22 @@ export default function App() {
         role: m.role === "assistant" ? "model" : "user",
         parts: [{ text: m.content }],
       }));
-
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${import.meta.env.VITE_GEMINI_KEY}`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            system_instruction: { parts: [{ text: SYSTEM_CONTEXT }] },
-            contents: [...history, { role: "user", parts: [{ text: input }] }],
-          }),
-        }
-      );
-      const data = await res.json();
-      const reply = data.candidates?.[0]?.content?.parts?.[0]?.text || "Sorry, please try again.";
-      setMessages((prev) => [...prev, { role: "assistant", content: reply }]);
-
+      const reply = await callGemini(history, question);
+      setMessages(prev => [...prev, { role: "assistant", content: reply }]);
       setMessageCount(prev => {
         const newCount = prev + 1;
-        if (newCount === 2 && !leadCaptured) {
-          setShowLeadForm(true);
-        }
+        if (newCount === 2 && !leadCaptured) setShowLeadForm(true);
         return newCount;
       });
-
     } catch {
-      setMessages((prev) => [...prev, { role: "assistant", content: "Error. Please try again." }]);
+      setMessages(prev => [...prev, { role: "assistant", content: "Error. Please try again." }]);
     }
     setLoading(false);
+  };
+
+  const sendMessage = () => {
+    if (!input.trim()) return;
+    handleSend(input);
   };
 
   const sendLead = async () => {
@@ -80,7 +91,7 @@ export default function App() {
           name: leadData.name,
           email: leadData.email,
           phone: leadData.phone || "Not provided",
-          query: messages[messages.length - 1]?.content || "General inquiry",
+          query: messages.filter(m => m.role === "user").slice(-1)[0]?.content || "General inquiry",
           time: new Date().toLocaleString()
         },
         import.meta.env.VITE_EMAILJS_KEY
@@ -223,11 +234,32 @@ export default function App() {
               </div>
             ))}
 
+            {/* Suggested Questions — sirf pehle message ke baad */}
+            {messages.length === 1 && !loading && (
+              <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                {SUGGESTED_QUESTIONS.map((q) => (
+                  <button
+                    key={q}
+                    onClick={() => handleSend(q)}
+                    style={{
+                      background: "rgba(212,175,55,0.08)",
+                      border: "1px solid rgba(212,175,55,0.25)",
+                      borderRadius: "10px", padding: "10px 14px",
+                      color: "rgba(255,255,255,0.8)", fontSize: "12px",
+                      cursor: "pointer", textAlign: "left",
+                    }}
+                  >
+                    💬 {q}
+                  </button>
+                ))}
+              </div>
+            )}
+
             {loading && (
               <div style={{ color: "rgba(255,255,255,0.4)", fontSize: "13px" }}>Typing...</div>
             )}
 
-            {/* Lead Capture Form */}
+            {/* Lead Form */}
             {showLeadForm && !leadCaptured && (
               <div style={{
                 background: "rgba(212,175,55,0.1)",
@@ -237,65 +269,23 @@ export default function App() {
                 <div style={{ color: "#d4af37", fontWeight: 600, fontSize: "13px", marginBottom: "12px" }}>
                   📋 Get a Free Consultation — Let us follow up with you!
                 </div>
-
-                <input
-                  placeholder="Your Name *"
-                  value={leadData.name}
+                <input placeholder="Your Name *" value={leadData.name}
                   onChange={e => setLeadData(prev => ({ ...prev, name: e.target.value }))}
-                  style={{
-                    width: "100%", background: "rgba(255,255,255,0.08)",
-                    border: "1px solid rgba(255,255,255,0.15)",
-                    borderRadius: "8px", padding: "8px 12px",
-                    color: "white", fontSize: "12px",
-                    marginBottom: "8px", outline: "none",
-                    boxSizing: "border-box"
-                  }}
+                  style={{ width: "100%", background: "rgba(255,255,255,0.08)", border: "1px solid rgba(255,255,255,0.15)", borderRadius: "8px", padding: "8px 12px", color: "white", fontSize: "12px", marginBottom: "8px", outline: "none", boxSizing: "border-box" }}
                 />
-
-                <input
-                  placeholder="Your Email *"
-                  value={leadData.email}
+                <input placeholder="Your Email *" value={leadData.email}
                   onChange={e => setLeadData(prev => ({ ...prev, email: e.target.value }))}
-                  style={{
-                    width: "100%", background: "rgba(255,255,255,0.08)",
-                    border: "1px solid rgba(255,255,255,0.15)",
-                    borderRadius: "8px", padding: "8px 12px",
-                    color: "white", fontSize: "12px",
-                    marginBottom: "8px", outline: "none",
-                    boxSizing: "border-box"
-                  }}
+                  style={{ width: "100%", background: "rgba(255,255,255,0.08)", border: "1px solid rgba(255,255,255,0.15)", borderRadius: "8px", padding: "8px 12px", color: "white", fontSize: "12px", marginBottom: "8px", outline: "none", boxSizing: "border-box" }}
                 />
-
-                <input
-                  placeholder="Phone (optional)"
-                  value={leadData.phone}
+                <input placeholder="Phone (optional)" value={leadData.phone}
                   onChange={e => setLeadData(prev => ({ ...prev, phone: e.target.value }))}
-                  style={{
-                    width: "100%", background: "rgba(255,255,255,0.08)",
-                    border: "1px solid rgba(255,255,255,0.15)",
-                    borderRadius: "8px", padding: "8px 12px",
-                    color: "white", fontSize: "12px",
-                    marginBottom: "10px", outline: "none",
-                    boxSizing: "border-box"
-                  }}
+                  style={{ width: "100%", background: "rgba(255,255,255,0.08)", border: "1px solid rgba(255,255,255,0.15)", borderRadius: "8px", padding: "8px 12px", color: "white", fontSize: "12px", marginBottom: "10px", outline: "none", boxSizing: "border-box" }}
                 />
-
                 <div style={{ display: "flex", gap: "8px" }}>
-                  <button onClick={sendLead} style={{
-                    flex: 1, background: "#d4af37",
-                    border: "none", borderRadius: "8px",
-                    padding: "8px", color: "#0f0c29",
-                    fontWeight: 700, cursor: "pointer", fontSize: "12px"
-                  }}>
+                  <button onClick={sendLead} style={{ flex: 1, background: "#d4af37", border: "none", borderRadius: "8px", padding: "8px", color: "#0f0c29", fontWeight: 700, cursor: "pointer", fontSize: "12px" }}>
                     Get Free Consultation →
                   </button>
-                  <button onClick={() => setShowLeadForm(false)} style={{
-                    background: "transparent",
-                    border: "1px solid rgba(255,255,255,0.15)",
-                    borderRadius: "8px", padding: "8px 12px",
-                    color: "rgba(255,255,255,0.5)",
-                    cursor: "pointer", fontSize: "12px"
-                  }}>
+                  <button onClick={() => setShowLeadForm(false)} style={{ background: "transparent", border: "1px solid rgba(255,255,255,0.15)", borderRadius: "8px", padding: "8px 12px", color: "rgba(255,255,255,0.5)", cursor: "pointer", fontSize: "12px" }}>
                     Skip
                   </button>
                 </div>
@@ -316,19 +306,9 @@ export default function App() {
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && sendMessage()}
               placeholder="Ask a legal question..."
-              style={{
-                flex: 1, background: "rgba(255,255,255,0.08)",
-                border: "1px solid rgba(255,255,255,0.15)",
-                borderRadius: "10px", padding: "10px 14px",
-                color: "white", fontSize: "13px", outline: "none"
-              }}
+              style={{ flex: 1, background: "rgba(255,255,255,0.08)", border: "1px solid rgba(255,255,255,0.15)", borderRadius: "10px", padding: "10px 14px", color: "white", fontSize: "13px", outline: "none" }}
             />
-            <button onClick={sendMessage} style={{
-              background: "#d4af37", border: "none",
-              borderRadius: "10px", padding: "10px 16px",
-              color: "#0f0c29", fontWeight: 700,
-              cursor: "pointer", fontSize: "16px"
-            }}>→</button>
+            <button onClick={sendMessage} style={{ background: "#d4af37", border: "none", borderRadius: "10px", padding: "10px 16px", color: "#0f0c29", fontWeight: 700, cursor: "pointer", fontSize: "16px" }}>→</button>
           </div>
         </div>
       )}
